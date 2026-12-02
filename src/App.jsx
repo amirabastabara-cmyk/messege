@@ -5,7 +5,9 @@ import {
   MessageCircle, Send, LogOut, Plus, Search, ShieldCheck,
   Copy, Check, UserRound, LoaderCircle, MessagesSquare
 } from "lucide-react";
-
+function usernameToEmail(username = "") {
+  return `${username.trim().toLowerCase()}@users.hamsohbat.invalid`;
+}
 function shortId(id = "") {
   return id ? `${id.slice(0, 8)}…${id.slice(-5)}` : "";
 }
@@ -31,7 +33,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authMode, setAuthMode] = useState("login");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -201,40 +203,62 @@ export default function App() {
 
   // Authentication form
   async function handleAuth(e) {
-    e.preventDefault();
+  e.preventDefault();
 
-    setError("");
-    setNotice("");
-    setAuthBusy(true);
+  setError("");
+  setNotice("");
+  setAuthBusy(true);
 
-    try {
-      if (authMode === "signup") {
-        const { data, error: e1 } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
+  try {
+    const normalizedUsername = username.trim().toLowerCase();
 
-        if (e1) throw e1;
-
-        if (!data.session) {
-          setNotice("حساب ساخته شد! ایمیلت را برای تأیید بررسی کن؛ بعد وارد شو.");
-        } else {
-          setNotice("حساب ساخته شد و وارد شدی.");
-        }
-      } else {
-        const { error: e1 } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (e1) throw e1;
-      }
-    } catch (e1) {
-      setError(e1.message || "مشکلی پیش آمد.");
-    } finally {
-      setAuthBusy(false);
+    if (!/^[a-z0-9_]{3,20}$/.test(normalizedUsername)) {
+      throw new Error(
+        "نام کاربری باید ۳ تا ۲۰ نویسه و شامل حروف انگلیسی، عدد یا _ باشد."
+      );
     }
+
+    if (password.length < 6) {
+      throw new Error("رمز عبور باید حداقل ۶ کاراکتر باشد.");
+    }
+
+    const authEmail = usernameToEmail(normalizedUsername);
+
+    if (authMode === "signup") {
+      const { data, error: authError } = await supabase.auth.signUp({
+        email: authEmail,
+        password,
+        options: {
+          data: {
+            username: normalizedUsername,
+          },
+        },
+      });
+
+      if (authError) throw authError;
+
+      if (data.session) {
+        setNotice("حساب ساخته شد و وارد شدی!");
+      } else {
+        setNotice(
+          "حساب ساخته شد؛ تنظیم Confirm Email در Supabase را بررسی کن."
+        );
+      }
+    } else {
+      const { error: authError } =
+        await supabase.auth.signInWithPassword({
+          email: authEmail,
+          password,
+        });
+
+      if (authError) throw authError;
+    }
+  } catch (err) {
+    setError(err.message || "مشکلی پیش آمد.");
+  } finally {
+    setAuthBusy(false);
   }
+}
 
   // Sign out
   async function signOut() {
@@ -399,14 +423,17 @@ export default function App() {
             </button>
           </div>
 
-          <label>ایمیل</label>
+          <label>نام کاربری</label>
           <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="مثلاً amir_123"
+            minLength={3}
+            maxLength={20}
             required
-            autoComplete="email"
+            autoComplete="username"
+            dir="ltr"
           />
 
           <label>رمز عبور</label>
@@ -500,7 +527,7 @@ export default function App() {
           <div className="my-account">
             <div className="avatar mine"><UserRound /></div>
             <div className="account-meta">
-              <b>{user.email}</b>
+              <b>{user.user_metadata?.username || "حساب کاربری"}</b>
               <small>حساب کاربری تو</small>
             </div>
           </div>
